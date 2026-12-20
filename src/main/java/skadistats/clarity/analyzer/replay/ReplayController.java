@@ -32,6 +32,7 @@ import java.util.concurrent.TimeUnit;
 
 @UsesEntities
 public class ReplayController {
+    private static final int SNAPSHOT_INTERVAL = 1800;
 
     @Insert
     private Context context;
@@ -133,6 +134,7 @@ public class ReplayController {
                 setPlaying(false);
                 new ExceptionDialog(t).show();
             }));
+            r.withSnapshotSeek(SNAPSHOT_INTERVAL);
             r.runWith(this, observableEntities);
             entityList.set(observableEntities);
         } catch (Exception e) {
