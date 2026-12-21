@@ -32,7 +32,7 @@ import java.util.concurrent.TimeUnit;
 
 @UsesEntities
 public class ReplayController {
-    private static final int SNAPSHOT_INTERVAL = 1800;
+    static final int SNAPSHOT_INTERVAL = 1800;
 
     @Insert
     private Context context;
@@ -70,6 +70,7 @@ public class ReplayController {
 
     private BooleanProperty playing = new SimpleBooleanProperty(false);
     private ObjectProperty<ObservableEntityList> entityList = new SimpleObjectProperty<>();
+    private ObjectProperty<ObservableModifiers> modifiers = new SimpleObjectProperty<>();
 
     public ReplayController(Slider slider) {
         this.slider = slider;
@@ -135,7 +136,13 @@ public class ReplayController {
                 new ExceptionDialog(t).show();
             }));
             r.withSnapshotSeek(SNAPSHOT_INTERVAL);
-            r.runWith(this, observableEntities);
+            var observableModifiers = ObservableModifiers.createFor(observableEntities);
+            if (observableModifiers == null) {
+                r.runWith(this, observableEntities);
+            } else {
+                r.runWith(this, observableEntities, observableModifiers);
+            }
+            modifiers.set(observableModifiers);
             entityList.set(observableEntities);
         } catch (Exception e) {
             e.printStackTrace();
@@ -189,6 +196,14 @@ public class ReplayController {
 
     public ObjectProperty<ObservableEntityList> entityListProperty() {
         return entityList;
+    }
+
+    public ObservableModifiers getModifiers() {
+        return modifiers.get();
+    }
+
+    public ObjectProperty<ObservableModifiers> modifiersProperty() {
+        return modifiers;
     }
 
 }

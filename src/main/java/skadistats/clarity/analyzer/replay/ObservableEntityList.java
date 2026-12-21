@@ -1,5 +1,6 @@
 package skadistats.clarity.analyzer.replay;
 
+import javafx.application.Platform;
 import javafx.collections.ObservableListBase;
 import skadistats.clarity.analyzer.util.PendingActionList;
 import skadistats.clarity.engine.EngineType;
@@ -12,21 +13,29 @@ import skadistats.clarity.processor.entities.OnEntityPropertyCountChanged;
 import skadistats.clarity.processor.entities.OnEntityUpdated;
 import skadistats.clarity.processor.entities.OnEntityUpdatesCompleted;
 import skadistats.clarity.processor.reader.OnMessage;
+import skadistats.clarity.processor.reader.OnTickEnd;
 import skadistats.clarity.processor.runner.Context;
 import skadistats.clarity.state.EntityState;
 import skadistats.clarity.wire.shared.demo.proto.DemoNetMessages;
+
+import java.util.function.Consumer;
 
 public class ObservableEntityList extends ObservableListBase<ObservableEntity> {
 
     @Insert
     private Context ctx;
     private final EngineType engineType;
-    private final PendingActionList pendingActions = new PendingActionList("pendingActions");
+    private final PendingActionList pendingActions;
     private ObservableEntity[] entities;
     private volatile int serverProtocol = -1;
 
     public ObservableEntityList(EngineType engineType) {
+        this(engineType, Platform::runLater);
+    }
+
+    public ObservableEntityList(EngineType engineType, Consumer<Runnable> uiExecutor) {
         this.engineType = engineType;
+        this.pendingActions = new PendingActionList("pendingActions", uiExecutor);
         entities = new ObservableEntity[1 << engineType.getIndexBits()];
         for (var i = 0; i < entities.length; i++) {
             entities[i] = new ObservableEntity(i);
@@ -111,6 +120,15 @@ public class ObservableEntityList extends ObservableListBase<ObservableEntity> {
         pendingActions.add(() -> replaceEntity(ctx.getTick(), i, new ObservableEntity(i)));
     }
 
+    public void addPendingAction(Runnable action) {
+        pendingActions.add(action);
+    }
+
+    @OnTickEnd
+    protected void onTickEnd(boolean synthetic) {
+        pendingActions.schedule(this::beginChange, this::endChange);
+    }
+
     @OnEntityUpdatesCompleted
     protected void onUpdatesCompleted() {
         pendingActions.add(() -> {
@@ -120,7 +138,6 @@ public class ObservableEntityList extends ObservableListBase<ObservableEntity> {
                 }
             }
         });
-        pendingActions.schedule(this::beginChange, this::endChange);
     }
 
 }

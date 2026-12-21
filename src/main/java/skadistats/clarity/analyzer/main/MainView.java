@@ -1,20 +1,23 @@
 package skadistats.clarity.analyzer.main;
 
 import com.tobiasdiez.easybind.EasyBind;
-import javafx.animation.Animation;
-import javafx.animation.Interpolator;
-import javafx.animation.Transition;
+import javafx.application.Platform;
 import javafx.beans.binding.ObjectBinding;
+import javafx.beans.property.ListProperty;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.beans.property.SimpleListProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
+import javafx.collections.transformation.SortedList;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
@@ -23,9 +26,7 @@ import javafx.scene.input.KeyCodeCombination;
 import javafx.scene.input.KeyCombination;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.GridPane;
-import javafx.scene.paint.Color;
 import javafx.stage.FileChooser;
-import javafx.util.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import skadistats.clarity.analyzer.Analyzer;
@@ -34,11 +35,17 @@ import skadistats.clarity.analyzer.replay.NavigationController;
 import skadistats.clarity.analyzer.replay.ObservableEntity;
 import skadistats.clarity.analyzer.replay.ObservableEntityCellType;
 import skadistats.clarity.analyzer.replay.ObservableEntityProperty;
+import skadistats.clarity.analyzer.replay.ObservableModifier;
+import skadistats.clarity.analyzer.replay.ObservableModifiers;
 import skadistats.clarity.analyzer.replay.ReplayController;
 import skadistats.clarity.analyzer.util.TickHelper;
+import skadistats.clarity.processor.modifiers.Modifier;
+import skadistats.clarity.protobuf.Descriptors;
 
 import java.io.File;
+import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.prefs.Preferences;
 import java.util.stream.Collectors;
 
@@ -93,6 +100,29 @@ public class MainView implements Initializable {
     @FXML
     private MapControl mapControl;
 
+    @FXML
+    private SplitPane rightSplit;
+
+    @FXML
+    private Node propertyPane;
+
+    @FXML
+    private Node modifierPane;
+
+    @FXML
+    private Label modifierTitle;
+
+    @FXML
+    private TableView<ObservableModifier> modifierTable;
+
+    @FXML
+    private TableView<ModifierField> modifierFieldTable;
+
+    private record ModifierField(String name, String value) {
+    }
+
+    private ObservableModifier fieldsOwner;
+
     private Preferences preferences;
 
     private ReplayController replayController;
@@ -102,6 +132,7 @@ public class MainView implements Initializable {
     private boolean navigating;
 
     private final ObjectProperty<ObservableList<ObservableEntity>> filteredEntityList = new SimpleObjectProperty<>(FXCollections.emptyObservableList());
+    private final ListProperty<ObservableModifier> modifierList = new SimpleListProperty<>(FXCollections.emptyObservableList());
     private final ObjectProperty<ObservableList<ObservableEntityProperty>> filteredPropertyList = new SimpleObjectProperty<>(FXCollections.emptyObservableList());
 
     public void initialize(java.net.URL location, java.util.ResourceBundle resources) {
@@ -225,6 +256,28 @@ public class MainView implements Initializable {
                 });
         });
 
+        var modsColumn = createTableCell(entityTable, "mods", Number.class, col -> {
+                col.setPrefWidth(45);
+                col.setMaxWidth(60);
+                col.setCellValueFactory(f -> {
+                    var modifiers = replayController.getModifiers();
+                    var entity = f.getValue();
+                    return modifiers == null ? null : modifiers.countProperty(entity);
+                });
+                col.setCellFactory(c -> new TableCell<>() {
+                    {
+                        setAlignment(Pos.CENTER_RIGHT);
+                    }
+
+                    @Override
+                    protected void updateItem(Number item, boolean empty) {
+                        super.updateItem(item, empty);
+                        setText(empty || item == null || item.intValue() == 0 ? null : item.toString());
+                    }
+                });
+        });
+        modsColumn.visibleProperty().bind(replayController.modifiersProperty().isNotNull());
+
         // detail table
         createTableCell(detailTable, "#", String.class, col ->
                 col.setCellValueFactory(f -> f.getValue().fieldPathProperty().asString())
@@ -243,7 +296,6 @@ public class MainView implements Initializable {
                         cell.graphicProperty().bind(cell.itemProperty()
                                 .map(ObservableEntityProperty::getCellType)
                                 .map(cellType -> {
-                                    Labeled graphic;
                                     if (cellType == ObservableEntityCellType.HANDLE) {
                                         var engineType = replayController.getEntityList().getEngineType();
                                         var handleProperty = cell.itemProperty()
@@ -255,54 +307,26 @@ public class MainView implements Initializable {
                                                         return engineType.emptyHandle();
                                                     }
                                                 });
-                                        var isEmptyHandle = handleProperty.map(h -> engineType.emptyHandle() == h);
-
-                                        var link = new Hyperlink();
-                                        link.disableProperty().bind(isEmptyHandle);
-                                        link.setOnAction(event -> {
-                                            var handle = handleProperty.getValue();
-                                            if (handle != null && handle != engineType.emptyHandle()) {
-                                                navigationController.navigateTo(handle);
-
-                                            }
-                                        });
-                                        graphic = link;
-                                    } else {
-                                        graphic = new Label();
+                                        var link = new EntityLink(replayController::getEntityList, navigationController::navigateTo);
+                                        EasyBind.subscribe(handleProperty, link::setHandle);
+                                        return link;
                                     }
-                                    graphic.setPadding(new Insets(0, 1, 0, 1));
-                                    graphic.textProperty().bind(cell.itemProperty().flatMap(ObservableEntityProperty::valueAsStringProperty));
-                                    return graphic;
+                                    var label = new Label();
+                                    label.setPadding(new Insets(0, 1, 0, 1));
+                                    label.textProperty().bind(cell.itemProperty().flatMap(ObservableEntityProperty::valueAsStringProperty));
+                                    return label;
                                 })
                         );
 
-                        Animation animation = new Transition() {
-                            {
-                                setCycleDuration(Duration.millis(500));
-                                setInterpolator(Interpolator.EASE_OUT);
-                            }
-
-                            @Override
-                            protected void interpolate(double frac) {
-                                var col = Color.YELLOW.interpolate(Color.WHITE, frac);
-                                cell.getTableRow().setStyle(String.format(
-                                        "-fx-control-inner-background: #%02X%02X%02X;",
-                                        (int) (col.getRed() * 255),
-                                        (int) (col.getGreen() * 255),
-                                        (int) (col.getBlue() * 255)
-                                ));
-                            }
-                        };
-
+                        var flash = new RowFlash(cell::getTableRow);
                         cell.itemProperty()
                                 .flatMap(ObservableEntityProperty::valueProperty)
                                 .addListener((obs, oldVal, newVal) -> {
-                                    animation.stop();
                                     var item = cell.getItem();
                                     if (item != null) {
-                                        animation.playFrom(Duration.millis(System.currentTimeMillis() - item.getLastChangedAtMillis()));
-                                    } else if (cell.getTableRow() != null) {
-                                        cell.getTableRow().setStyle("");
+                                        flash.playFrom(item.getLastChangedAtMillis());
+                                    } else {
+                                        flash.clear();
                                     }
                                 });
 
@@ -312,6 +336,8 @@ public class MainView implements Initializable {
         );
         detailTable.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
         detailTable.setOnKeyPressed(this::handleDetailTableKeyPressed);
+
+        initializeModifierPanel();
 
         // map control
         mapControl.entityListProperty().bind(replayController.entityListProperty());
@@ -336,10 +362,156 @@ public class MainView implements Initializable {
         });
     }
 
-    private <S, V> void createTableCell(TableView<S> tableView, String header, Class<V> valueClass, Consumer<TableColumn<S, V>> columnInitializer) {
+    private <S, V> TableColumn<S, V> createTableCell(TableView<S> tableView, String header, Class<V> valueClass, Consumer<TableColumn<S, V>> columnInitializer) {
         var column = new TableColumn<S, V>(header);
         tableView.getColumns().add(column);
         columnInitializer.accept(column);
+        return column;
+    }
+
+    private void initializeModifierPanel() {
+        var selectedEntity = entityTable.getSelectionModel().selectedItemProperty();
+        var selectedHandle = createObjectBinding(() -> {
+                var modifiers = replayController.getModifiers();
+                var entity = selectedEntity.get();
+                return modifiers == null || entity == null ? null : modifiers.handleOf(entity);
+            },
+            selectedEntity, replayController.modifiersProperty()
+        );
+
+        var filteredModifiers = replayController.modifiersProperty().map(modifiers -> new FilteredList<>(modifiers.getAll()));
+        var sortedModifiers = filteredModifiers.map(filtered -> {
+            var sorted = new SortedList<>(filtered);
+            sorted.comparatorProperty().bind(modifierTable.comparatorProperty());
+            return sorted;
+        });
+        modifierList.bind(sortedModifiers);
+        modifierTable.itemsProperty().bind(modifierList);
+
+        EasyBind.subscribe(selectedHandle, handle -> {
+            filterModifiers(filteredModifiers.getValue(), handle);
+        });
+        EasyBind.subscribe(filteredModifiers, filtered -> filterModifiers(filtered, selectedHandle.get()));
+        modifierTable.getSelectionModel().selectedItemProperty().addListener((obs, previous, current) -> {
+            if (previous != null && current != null && !modifierList.contains(previous)) {
+                Platform.runLater(() -> {
+                    if (modifierTable.getSelectionModel().getSelectedItem() == current) {
+                        modifierTable.getSelectionModel().clearSelection();
+                    }
+                });
+            }
+        });
+        modifierTable.setRowFactory(t -> new ModifierTableRow());
+
+        modifierTitle.textProperty().bind(createStringBinding(() -> {
+                var entity = selectedEntity.get();
+                if (entity == null) return "";
+                return String.format("of #%d %s \u2014 %d active", entity.getIndex(), entity.getName(), modifierList.size());
+            },
+            selectedEntity, selectedEntity.flatMap(ObservableEntity::nameProperty), modifierList.sizeProperty()
+        ));
+
+        var slotColumn = createTableCell(modifierTable, "slot", Integer.class, col -> {
+                col.setPrefWidth(45);
+                col.setCellValueFactory(f -> f.getValue().modifierProperty().map(Modifier::getSlot));
+        });
+        createTableCell(modifierTable, "name", String.class, col -> {
+                col.setPrefWidth(220);
+                col.setCellValueFactory(f -> f.getValue().modifierProperty().map(m ->
+                        m.getName() != null ? m.getName() : String.format("0x%08x", m.getTypeId())));
+        });
+        createTableCell(modifierTable, "stacks", Integer.class, col -> {
+                col.setPrefWidth(50);
+                col.setCellValueFactory(f -> f.getValue().modifierProperty().map(Modifier::getStackCount));
+                col.setCellFactory(c -> numberCell(v -> v == 0 ? "" : v.toString()));
+        });
+        createTableCell(modifierTable, "duration", Float.class, col -> {
+                col.setPrefWidth(60);
+                col.setCellValueFactory(f -> f.getValue().modifierProperty().map(Modifier::getDuration));
+                col.setCellFactory(c -> numberCell(v -> v == -1f ? "\u221e" : String.format("%.1f", v)));
+        });
+        createTableCell(modifierTable, "applied", Float.class, col -> {
+                col.setPrefWidth(60);
+                col.setCellValueFactory(f -> f.getValue().modifierProperty().map(Modifier::getLastAppliedTime));
+                col.setCellFactory(c -> numberCell(v -> String.format("%.1f", v)));
+        });
+        createTableCell(modifierTable, "caster", Integer.class, col -> {
+                col.setPrefWidth(90);
+                col.setCellValueFactory(f -> f.getValue().modifierProperty().map(Modifier::getCaster));
+                col.setCellFactory(c -> new EntityLinkTableCell(replayController::getEntityList, navigationController::navigateTo));
+        });
+        createTableCell(modifierTable, "ability", Integer.class, col -> {
+                col.setPrefWidth(70);
+                col.setCellValueFactory(f -> f.getValue().modifierProperty().map(Modifier::getAbility));
+                col.setCellFactory(c -> new EntityLinkTableCell(replayController::getEntityList, navigationController::navigateTo));
+        });
+        slotColumn.setSortType(TableColumn.SortType.ASCENDING);
+        modifierTable.getSortOrder().add(slotColumn);
+
+        createTableCell(modifierFieldTable, "field", String.class, col ->
+                col.setCellValueFactory(f -> new ReadOnlyObjectWrapper<>(f.getValue().name()))
+        );
+        createTableCell(modifierFieldTable, "value", String.class, col ->
+                col.setCellValueFactory(f -> new ReadOnlyObjectWrapper<>(f.getValue().value()))
+        );
+        var selectedModifier = modifierTable.getSelectionModel().selectedItemProperty();
+        EasyBind.subscribe(
+                selectedModifier.flatMap(ObservableModifier::modifierProperty),
+                m -> showFields(selectedModifier.getValue(), m == null ? List.of() : fieldsOf(m))
+        );
+
+        var rightSplitItems = rightSplit.getItems();
+        EasyBind.subscribe(replayController.modifiersProperty(), modifiers -> {
+            if (modifiers == null) {
+                rightSplitItems.setAll(propertyPane);
+            } else if (rightSplitItems.size() == 1) {
+                rightSplitItems.setAll(propertyPane, modifierPane);
+                rightSplit.setDividerPositions(0.8);
+            }
+        });
+    }
+
+    private static void filterModifiers(FilteredList<ObservableModifier> filtered, Integer handle) {
+        if (filtered != null) {
+            filtered.setPredicate(row -> handle != null && row.getModifier().getParent() == handle);
+        }
+    }
+
+    private void showFields(ObservableModifier owner, List<ModifierField> fields) {
+        var items = modifierFieldTable.getItems();
+        if (owner != fieldsOwner || items.size() != fields.size()) {
+            fieldsOwner = owner;
+            items.setAll(fields);
+            return;
+        }
+        for (var i = 0; i < fields.size(); i++) {
+            if (!items.get(i).equals(fields.get(i))) {
+                items.set(i, fields.get(i));
+            }
+        }
+    }
+
+    private static List<ModifierField> fieldsOf(Modifier modifier) {
+        return modifier.getMessage().getAllFields().entrySet().stream()
+                .map(e -> new ModifierField(
+                        e.getKey().getName(),
+                        e.getValue() instanceof Descriptors.EnumValueDescriptor ev ? ev.getName() : String.valueOf(e.getValue())
+                ))
+                .toList();
+    }
+
+    private static <V> TableCell<ObservableModifier, V> numberCell(Function<V, String> format) {
+        return new TableCell<>() {
+            {
+                setAlignment(Pos.CENTER_RIGHT);
+            }
+
+            @Override
+            protected void updateItem(V item, boolean empty) {
+                super.updateItem(item, empty);
+                setText(empty || item == null ? null : format.apply(item));
+            }
+        };
     }
 
     public void actionQuit(ActionEvent actionEvent) {

@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.concurrent.locks.ReentrantLock;
 
 @Slf4j
@@ -12,10 +13,16 @@ public class PendingActionList {
 
     private final String name;
     private final ReentrantLock lock = new ReentrantLock();
+    private final Consumer<Runnable> uiExecutor;
     private List<Runnable> pendingActions;
 
     public PendingActionList(String name) {
+        this(name, Platform::runLater);
+    }
+
+    public PendingActionList(String name, Consumer<Runnable> uiExecutor) {
         this.name = name;
+        this.uiExecutor = uiExecutor;
     }
 
     private void withLock(Runnable action) {
@@ -45,7 +52,7 @@ public class PendingActionList {
             if (pendingActions == null) return;
             var actionsToExecute = pendingActions;
             pendingActions = null;
-            Platform.runLater(() -> executePendingActions(actionsToExecute, before, after));
+            uiExecutor.accept(() -> executePendingActions(actionsToExecute, before, after));
         });
     }
 
