@@ -5,6 +5,7 @@
 <?import javafx.scene.input.*?>
 <?import javafx.scene.layout.*?>
 <?import javafx.scene.text.*?>
+<?import skadistats.clarity.analyzer.main.TickCounter?>
 
 <GridPane fx:id="rootPane" maxHeight="-Infinity" maxWidth="-Infinity" minHeight="-Infinity" minWidth="-Infinity" prefHeight="600.0" prefWidth="1000.0" xmlns="http://javafx.com/javafx/17.0.2-ea" xmlns:fx="http://javafx.com/fxml/1" fx:controller="skadistats.clarity.analyzer.main.MainView">
   <columnConstraints>
@@ -54,7 +55,7 @@
             </Slider>
             <HBox alignment="CENTER_RIGHT">
                <children>
-                  <Label fx:id="labelTick" alignment="CENTER" text="-" />
+                  <TickCounter fx:id="tickCounter" />
                   <Label text="/" />
                   <Label fx:id="labelLastTick" text="-" />
                </children>

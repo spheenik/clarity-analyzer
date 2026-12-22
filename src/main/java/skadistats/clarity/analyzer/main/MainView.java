@@ -46,7 +46,7 @@ public class MainView implements Initializable {
     public Slider slider;
 
     @FXML
-    public Label labelTick;
+    public TickCounter tickCounter;
 
     @FXML
     public Label labelLastTick;
@@ -74,7 +74,8 @@ public class MainView implements Initializable {
         buttonPlay.textProperty().bind(EasyBind.map(replayController.playingProperty(), playing -> playing ? "⏸" : "⏵"));
         slider.disableProperty().bind(runnerIsNull);
 
-        labelTick.textProperty().bind(replayController.tickProperty().asString());
+        tickCounter.disableProperty().bind(runnerIsNull.or(replayController.tickProperty().lessThan(0)));
+        tickCounter.init(replayController, rootPane::requestFocus);
         labelLastTick.textProperty().bind(replayController.lastTickProperty().asString());
 
         entitiesViewController.init(replayController);
