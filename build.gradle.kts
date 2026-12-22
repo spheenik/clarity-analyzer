@@ -8,13 +8,8 @@ plugins {
 group = "com.skadistats"
 version = "5.0-SNAPSHOT"
 
-java {
-    toolchain {
-        languageVersion.set(JavaLanguageVersion.of(21))
-    }
-}
-
 tasks.withType<JavaCompile> {
+    options.release = 21
     options.encoding = "UTF-8"
 }
 
