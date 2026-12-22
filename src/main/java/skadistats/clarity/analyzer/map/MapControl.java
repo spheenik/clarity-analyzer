@@ -22,15 +22,18 @@ import skadistats.clarity.analyzer.replay.ObservableEntity;
 import skadistats.clarity.analyzer.replay.ObservableEntityList;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 import static javafx.beans.binding.Bindings.createDoubleBinding;
 
 public class MapControl extends Region {
 
     private final ObjectProperty<ObservableEntityList> entityList = new SimpleObjectProperty<>();
+    private final ListChangeListener<ObservableEntity> entityListChanged = this::onEntityListChanged;
     private final IconContainer iconContainer;
     private EntityIcon[] mapEntities;
     private BindingGenerator bindingGenerator;
+    private Consumer<ObservableEntity> onEntityClicked;
 
     public MapControl() {
         iconContainer = new IconContainer();
@@ -38,26 +41,18 @@ public class MapControl extends Region {
         entityList.addListener(this::onEntityListSet);
     }
 
-    private final ObjectProperty<ObservableEntity> selectedEntityProperty = new SimpleObjectProperty<>();
-
-    public final ObjectProperty<ObservableEntity> selectedEntityPropertyProperty() {
-        return selectedEntityProperty;
-    }
-    
-    public final ObservableEntity getSelectedEntity() {
-        return selectedEntityProperty.get();
-    }
-    
-    public final void setSelectedEntity(ObservableEntity entity) {
-        selectedEntityProperty.set(entity);
-    }
-
     private void onEntityListSet(ObservableValue<? extends ObservableEntityList> observable, ObservableEntityList oldList, ObservableEntityList newList) {
+        if (oldList != null) {
+            oldList.removeListener(entityListChanged);
+        }
         iconContainer.icons.getChildren().clear();
+        if (newList == null) {
+            return;
+        }
         bindingGenerator = determineBindingGenerator(newList);
         if (bindingGenerator != null) {
             mapEntities = new EntityIcon[newList.size()];
-            newList.addListener(this::onEntityListChanged);
+            newList.addListener(entityListChanged);
             add(0, newList);
         }
     }
@@ -104,12 +99,11 @@ public class MapControl extends Region {
                 continue;
             }
             mapEntities[from + i] = icon;
-            icon.getShape().setOnMouseEntered(event -> icon.getShape().getScene().setCursor(Cursor.HAND));
-            icon.getShape().setOnMouseExited(event -> icon.getShape().getScene().setCursor(Cursor.DEFAULT));
-            icon.getShape().setOnMouseClicked(event -> setSelectedEntity(oe));
             if (icon.isBackground()) {
                 iconContainer.icons.getChildren().add(0, icon.getShape());
             } else {
+                icon.getShape().setCursor(Cursor.HAND);
+                icon.getShape().setOnMouseClicked(e -> onEntityClicked.accept(oe));
                 iconContainer.icons.getChildren().add(icon.getShape());
             }
         }
@@ -122,6 +116,10 @@ public class MapControl extends Region {
                 mapEntities[i] = null;
             }
         }
+    }
+
+    public void setOnEntityClicked(Consumer<ObservableEntity> onEntityClicked) {
+        this.onEntityClicked = onEntityClicked;
     }
 
     public ObservableEntityList getEntityList() {

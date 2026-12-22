@@ -1,6 +1,5 @@
 package skadistats.clarity.analyzer.map.icon.dota;
 
-import javafx.scene.paint.Color;
 import javafx.scene.shape.Polygon;
 import skadistats.clarity.analyzer.map.icon.EntityIcon;
 import skadistats.clarity.analyzer.map.position.PositionBinder;
@@ -19,7 +18,7 @@ public class CameraIcon extends EntityIcon<Polygon> {
         var w = W/2;
         var h = H/2;
         shape = new Polygon(-w, -h, w, -h, w, h, -w, h);
-        shape.setFill(Color.TRANSPARENT);
+        shape.setFill(null);
         shape.setStrokeWidth(20);
         shape.strokeProperty().bind(getPlayerColor());
 

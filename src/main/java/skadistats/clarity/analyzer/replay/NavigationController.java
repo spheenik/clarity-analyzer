@@ -41,29 +41,31 @@ public class NavigationController {
     }
 
     public void navigateTo(int handle) {
+        record(handle);
+        selectCurrent();
+    }
+
+    public void navigateTo(ObservableEntity entity) {
+        navigateTo(handleOf(entity));
+    }
+
+    public void recordSelection(ObservableEntity entity) {
+        if (entity == null || entity.getDtClass() == null || entityList == null) return;
+        record(handleOf(entity));
+    }
+
+    private int handleOf(ObservableEntity entity) {
+        return entityList.getEngineType().handleForIndexAndSerial(entity.getIndex(), entity.getSerial());
+    }
+
+    private void record(int handle) {
+        if (idx.get() >= 0 && handles.get(idx.get()) == handle) return;
         // truncate forward history
         if (idx.get() + 1 < handles.size()) {
             handles.subList(idx.get() + 1, handles.size()).clear();
         }
         handles.add(handle);
         idx.set(handles.size() - 1);
-        selectCurrent();
-    }
-
-    public void recordSelection(ObservableEntity entity) {
-        if (entity == null || entity.getDtClass() == null || entityList == null) return;
-        var handle = entityList.getEngineType().handleForIndexAndSerial(
-                entity.getIndex(), entity.getSerial()
-        );
-        // truncate forward history
-        if (idx.get() + 1 < handles.size()) {
-            handles.subList(idx.get() + 1, handles.size()).clear();
-        }
-        // avoid duplicates
-        if (handles.isEmpty() || !handles.get(handles.size() - 1).equals(handle)) {
-            handles.add(handle);
-            idx.set(handles.size() - 1);
-        }
     }
 
     public void navigateBackward() {

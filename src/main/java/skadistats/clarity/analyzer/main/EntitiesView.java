@@ -306,11 +306,7 @@ public class EntitiesView {
         initializeModifierPanel();
 
         // map control
-        mapControl.selectedEntityPropertyProperty().addListener((observable, oldValue, newValue) -> {
-            entityTable.getSelectionModel().select(newValue);
-            int index = entityTable.getSelectionModel().getSelectedIndex();
-            entityTable.scrollTo(index);
-        });
+        mapControl.setOnEntityClicked(navigationController::navigateTo);
         mapControl.entityListProperty().bind(replayController.entityListProperty());
     }
 
