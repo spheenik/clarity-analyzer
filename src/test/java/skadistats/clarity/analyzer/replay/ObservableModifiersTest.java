@@ -95,11 +95,12 @@ public class ObservableModifiersTest {
         var runner = new ControllableRunner(source);
         runner.withSnapshotSeek(ReplayController.SNAPSHOT_INTERVAL);
         var fxQueue = new ConcurrentLinkedQueue<Runnable>();
-        var entityList = new ObservableEntityList(runner.getEngineType(), fxQueue::add);
-        var modifiers = ObservableModifiers.createFor(entityList);
+        var uiBatch = new UiBatch(fxQueue::add);
+        var entityList = new ObservableEntityList(runner.getEngineType(), uiBatch);
+        var modifiers = ObservableModifiers.createFor(entityList, uiBatch);
         assertNotNull(modifiers);
         var oracle = new Oracle();
-        runner.runWith(entityList, modifiers, oracle);
+        runner.runWith(uiBatch, entityList, modifiers, oracle);
         try {
             var seenHandles = new HashSet<Integer>();
             var nonEmptyChecks = 0;
@@ -187,9 +188,10 @@ public class ObservableModifiersTest {
         var runner = new ControllableRunner(source);
         runner.withSnapshotSeek(ReplayController.SNAPSHOT_INTERVAL);
         var fxQueue = new ConcurrentLinkedQueue<Runnable>();
-        var entityList = new ObservableEntityList(runner.getEngineType(), fxQueue::add);
-        assertNull(ObservableModifiers.createFor(entityList));
-        runner.runWith(entityList, new TickHelperSetup());
+        var uiBatch = new UiBatch(fxQueue::add);
+        var entityList = new ObservableEntityList(runner.getEngineType(), uiBatch);
+        assertNull(ObservableModifiers.createFor(entityList, uiBatch));
+        runner.runWith(uiBatch, entityList, new TickHelperSetup());
         try {
             runner.seek(2000);
             runner.seek(500);

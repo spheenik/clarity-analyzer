@@ -60,8 +60,11 @@ public class PendingActionList {
         withLock(() -> {
             log.trace("{}: executing {} actions", name, actionsToExecute.size());
             if (before != null) before.run();
-            actionsToExecute.forEach(Runnable::run);
-            if (after != null) after.run();
+            try {
+                actionsToExecute.forEach(Runnable::run);
+            } finally {
+                if (after != null) after.run();
+            }
         });
     }
 

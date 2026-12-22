@@ -33,6 +33,7 @@ import java.util.concurrent.TimeUnit;
 @UsesEntities
 public class ReplayController {
     static final int SNAPSHOT_INTERVAL = 1800;
+    private static final long LIVE_SOURCE_TIMEOUT_SECONDS = 30;
 
     @Insert
     private Context context;
@@ -71,6 +72,9 @@ public class ReplayController {
     private BooleanProperty playing = new SimpleBooleanProperty(false);
     private ObjectProperty<ObservableEntityList> entityList = new SimpleObjectProperty<>();
     private ObjectProperty<ObservableModifiers> modifiers = new SimpleObjectProperty<>();
+    private ObjectProperty<ObservableStringTables> stringTables = new SimpleObjectProperty<>();
+    private ObjectProperty<TickLogIndex> combatLog = new SimpleObjectProperty<>();
+    private ObjectProperty<TickLogIndex> gameEvents = new SimpleObjectProperty<>();
 
     public ReplayController(Slider slider) {
         this.slider = slider;
@@ -103,7 +107,7 @@ public class ReplayController {
         var val = n.doubleValue();
         // Hack: if the value is not exactly an integer, the slider has been clicked
         if (val != Math.floor(val)) {
-            getRunner().setDemandedTick(n.intValue());
+            seekTo(n.intValue());
         }
     }
 
@@ -128,22 +132,39 @@ public class ReplayController {
     public void load(File f) {
         try {
             haltIfRunning();
-            var r = new PropertySupportRunner(new LiveSource(f.getAbsoluteFile().toString(), 30, TimeUnit.SECONDS));
-            var observableEntities = new ObservableEntityList(r.getEngineType());
+            entityList.set(null);
+            modifiers.set(null);
+            stringTables.set(null);
+            combatLog.set(null);
+            gameEvents.set(null);
+            var r = new PropertySupportRunner(new LiveSource(f.getAbsoluteFile().toString(), LIVE_SOURCE_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+            var uiBatch = new UiBatch();
+            var observableEntities = new ObservableEntityList(r.getEngineType(), uiBatch);
             runner.setValue(r);
             r.setOnException(t -> Platform.runLater(() -> {
                 setPlaying(false);
                 new ExceptionDialog(t).show();
             }));
             r.withSnapshotSeek(SNAPSHOT_INTERVAL);
-            var observableModifiers = ObservableModifiers.createFor(observableEntities);
+            var observableStringTables = new ObservableStringTables(uiBatch);
+            var observableModifiers = ObservableModifiers.createFor(observableEntities, uiBatch);
             if (observableModifiers == null) {
-                r.runWith(this, observableEntities);
+                r.runWith(this, uiBatch, observableEntities, observableStringTables);
             } else {
-                r.runWith(this, observableEntities, observableModifiers);
+                r.runWith(this, uiBatch, observableEntities, observableStringTables, observableModifiers);
             }
             modifiers.set(observableModifiers);
+            stringTables.set(observableStringTables);
             entityList.set(observableEntities);
+            TickLogIndex index = null;
+            if (CombatLogIndex.isSupported(r.getEngineType().getId())) {
+                index = CombatLogIndex.create();
+                index.start(f, LIVE_SOURCE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            }
+            combatLog.set(index);
+            var events = GameEventIndex.create();
+            events.start(f, LIVE_SOURCE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            gameEvents.set(events);
         } catch (Exception e) {
             e.printStackTrace();
             new ExceptionDialog(e).show();
@@ -152,6 +173,12 @@ public class ReplayController {
 
     public void haltIfRunning() {
         setPlaying(false);
+        if (getCombatLog() != null) {
+            getCombatLog().stop();
+        }
+        if (getGameEvents() != null) {
+            getGameEvents().stop();
+        }
         if (getRunner() != null) {
             getRunner().halt();
             try {
@@ -204,6 +231,34 @@ public class ReplayController {
 
     public ObjectProperty<ObservableModifiers> modifiersProperty() {
         return modifiers;
+    }
+
+    public ObservableStringTables getStringTables() {
+        return stringTables.get();
+    }
+
+    public ObjectProperty<ObservableStringTables> stringTablesProperty() {
+        return stringTables;
+    }
+
+    public TickLogIndex getCombatLog() {
+        return combatLog.get();
+    }
+
+    public ObjectProperty<TickLogIndex> combatLogProperty() {
+        return combatLog;
+    }
+
+    public TickLogIndex getGameEvents() {
+        return gameEvents.get();
+    }
+
+    public ObjectProperty<TickLogIndex> gameEventsProperty() {
+        return gameEvents;
+    }
+
+    public void seekTo(int tick) {
+        getRunner().setDemandedTick(tick);
     }
 
 }

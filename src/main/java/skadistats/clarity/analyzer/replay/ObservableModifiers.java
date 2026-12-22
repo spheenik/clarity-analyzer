@@ -20,13 +20,15 @@ import java.util.Map;
 public class ObservableModifiers {
 
     private final ObservableEntityList entityList;
+    private final UiBatch uiBatch;
     private final ObservableList<ObservableModifier> all = FXCollections.observableArrayList(row -> new Observable[]{row.modifierProperty()});
     private final ObservableList<ObservableModifier> allView = FXCollections.unmodifiableObservableList(all);
     private final Map<Integer, ObservableModifier> bySerial = new HashMap<>();
     private final Map<Integer, IntegerProperty> counts = new HashMap<>();
 
-    private ObservableModifiers(ObservableEntityList entityList) {
+    private ObservableModifiers(ObservableEntityList entityList, UiBatch uiBatch) {
         this.entityList = entityList;
+        this.uiBatch = uiBatch;
     }
 
     public static boolean isSupported(EngineId engineId) {
@@ -36,8 +38,8 @@ public class ObservableModifiers {
         };
     }
 
-    public static ObservableModifiers createFor(ObservableEntityList entityList) {
-        return isSupported(entityList.getEngineType().getId()) ? new ObservableModifiers(entityList) : null;
+    public static ObservableModifiers createFor(ObservableEntityList entityList, UiBatch uiBatch) {
+        return isSupported(entityList.getEngineType().getId()) ? new ObservableModifiers(entityList, uiBatch) : null;
     }
 
     public ObservableList<ObservableModifier> getAll() {
@@ -67,7 +69,7 @@ public class ObservableModifiers {
 
     @OnModifierAdded
     protected void onAdded(Modifier modifier) {
-        entityList.addPendingAction(() -> {
+        uiBatch.add(() -> {
             var row = new ObservableModifier(modifier);
             bySerial.put(row.getSerial(), row);
             all.add(row);
@@ -77,7 +79,7 @@ public class ObservableModifiers {
 
     @OnModifierChanged
     protected void onChanged(Modifier previous, Modifier current) {
-        entityList.addPendingAction(() -> {
+        uiBatch.add(() -> {
             var row = bySerial.get(current.getSerial());
             var oldParent = row.getModifier().getParent();
             row.update(current);
@@ -90,12 +92,12 @@ public class ObservableModifiers {
 
     @OnModifierRenewed
     protected void onRenewed(Modifier previous, Modifier current) {
-        entityList.addPendingAction(() -> bySerial.get(current.getSerial()).renew(current));
+        uiBatch.add(() -> bySerial.get(current.getSerial()).renew(current));
     }
 
     @OnModifierRemoved
     protected void onRemoved(Modifier modifier) {
-        entityList.addPendingAction(() -> {
+        uiBatch.add(() -> {
             var row = bySerial.remove(modifier.getSerial());
             all.remove(row);
             adjustCount(row.getModifier().getParent(), -1);

@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.*?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<SplitPane fx:id="stringTablesRoot" dividerPositions="0.22" xmlns="http://javafx.com/javafx/17.0.2-ea" xmlns:fx="http://javafx.com/fxml/1" fx:controller="skadistats.clarity.analyzer.main.StringTablesView">
+  <items>
+    <VBox minWidth="0.0">
+      <children>
+        <TextField fx:id="tableNameFilter" promptText="Filter tables...">
+          <VBox.margin>
+            <Insets bottom="4.0" left="4.0" right="4.0" top="4.0" />
+          </VBox.margin>
+        </TextField>
+        <TableView fx:id="tableTable" VBox.vgrow="ALWAYS">
+          <columns>
+            <TableColumn fx:id="tableNameColumn" text="table" />
+            <TableColumn fx:id="tableEntriesColumn" maxWidth="90.0" prefWidth="70.0" text="entries" />
+          </columns>
+          <columnResizePolicy>
+            <TableView fx:constant="CONSTRAINED_RESIZE_POLICY" />
+          </columnResizePolicy>
+        </TableView>
+      </children>
+    </VBox>
+    <SplitPane dividerPositions="0.66" orientation="VERTICAL" minWidth="0.0">
+      <items>
+        <VBox minHeight="0.0">
+          <children>
+            <Label fx:id="entriesTitle" style="-fx-font-weight: bold;">
+              <VBox.margin>
+                <Insets bottom="2.0" left="6.0" right="6.0" top="6.0" />
+              </VBox.margin>
+            </Label>
+            <TextField fx:id="entryKeyFilter" promptText="Filter by key...">
+              <VBox.margin>
+                <Insets bottom="4.0" left="4.0" right="4.0" top="4.0" />
+              </VBox.margin>
+            </TextField>
+            <TableView fx:id="entryTable" VBox.vgrow="ALWAYS">
+              <columns>
+                <TableColumn fx:id="entryIndexColumn" maxWidth="80.0" prefWidth="60.0" text="index" />
+                <TableColumn fx:id="entryKeyColumn" prefWidth="200.0" text="key" />
+                <TableColumn fx:id="entryBytesColumn" maxWidth="80.0" prefWidth="60.0" text="bytes" />
+                <TableColumn fx:id="entryValueColumn" prefWidth="300.0" text="value" />
+              </columns>
+              <columnResizePolicy>
+                <TableView fx:constant="CONSTRAINED_RESIZE_POLICY" />
+              </columnResizePolicy>
+            </TableView>
+          </children>
+        </VBox>
+        <VBox minHeight="0.0">
+          <children>
+            <Label fx:id="hexTitle" style="-fx-font-weight: bold;">
+              <VBox.margin>
+                <Insets bottom="2.0" left="6.0" right="6.0" top="6.0" />
+              </VBox.margin>
+            </Label>
+            <TextArea fx:id="hexDump" editable="false" style="-fx-font-family: monospace; -fx-font-size: 11px;" VBox.vgrow="ALWAYS" />
+          </children>
+        </VBox>
+      </items>
+    </SplitPane>
+  </items>
+</SplitPane>
