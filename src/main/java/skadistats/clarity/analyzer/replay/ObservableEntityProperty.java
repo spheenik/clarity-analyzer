@@ -10,6 +10,8 @@ import skadistats.clarity.analyzer.util.TickHelper;
 import skadistats.clarity.model.FieldPath;
 import skadistats.clarity.util.FieldPathUtil;
 
+import skadistats.clarity.analyzer.util.StringUtil;
+
 import java.util.Arrays;
 import java.util.function.Supplier;
 
@@ -88,6 +90,10 @@ public class ObservableEntityProperty implements Comparable<FieldPath> {
 
     public ReadOnlyStringProperty nameProperty() {
         return name;
+    }
+
+    public boolean nameContains(String text) {
+        return StringUtil.containsIgnoreCase(getName(), text);
     }
 
     public Object getValue() {

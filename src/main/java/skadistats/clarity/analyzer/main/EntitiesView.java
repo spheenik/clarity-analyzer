@@ -30,8 +30,8 @@ import skadistats.clarity.analyzer.replay.ObservableEntity;
 import skadistats.clarity.analyzer.replay.ObservableEntityCellType;
 import skadistats.clarity.analyzer.replay.ObservableEntityProperty;
 import skadistats.clarity.analyzer.replay.ObservableModifier;
-import skadistats.clarity.analyzer.replay.ObservableModifiers;
 import skadistats.clarity.analyzer.replay.ReplayController;
+import skadistats.clarity.analyzer.util.StringUtil;
 import skadistats.clarity.analyzer.util.TickHelper;
 import skadistats.clarity.processor.modifiers.Modifier;
 import skadistats.clarity.protobuf.Descriptors;
@@ -39,6 +39,7 @@ import skadistats.clarity.protobuf.Descriptors;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import static javafx.beans.binding.Bindings.createBooleanBinding;
@@ -101,38 +102,17 @@ public class EntitiesView {
     private ReplayController replayController;
     private NavigationController navigationController;
 
-    private int keptEntityIndex = -1;
-    private boolean navigating;
+    private EntitySelection entitySelection;
+    private ObjectBinding<Predicate<ObservableEntity>> entityFilter;
 
-    private final ObjectProperty<ObservableList<ObservableEntity>> filteredEntityList = new SimpleObjectProperty<>(FXCollections.emptyObservableList());
     private final ListProperty<ObservableModifier> modifierList = new SimpleListProperty<>(FXCollections.emptyObservableList());
     private final ObjectProperty<ObservableList<ObservableEntityProperty>> filteredPropertyList = new SimpleObjectProperty<>(FXCollections.emptyObservableList());
 
     public void init(ReplayController replayController) {
         this.replayController = replayController;
         navigationController = new NavigationController();
-        navigationController.setOnNavigate(entity -> {
-            navigating = true;
-            try {
-                var savedFilter = entityNameFilter.getText();
-                entityNameFilter.setText("");
-                entityTable.getSelectionModel().select(entity);
-                entityNameFilter.setText(savedFilter);
-                entityTable.scrollTo(entity);
-            } finally {
-                navigating = false;
-            }
-        });
-
-        EasyBind.subscribe(
-                entityTable.getSelectionModel().selectedItemProperty(),
-                e -> {
-                    keptEntityIndex = (e != null) ? e.getIndex() : -1;
-                    if (!navigating && e != null && e.getDtClass() != null) {
-                        navigationController.recordSelection(e);
-                    }
-                }
-        );
+        entitySelection = new EntitySelection(entityTable, navigationController::recordSelection);
+        navigationController.setOnNavigate(entitySelection::select);
 
         var runnerIsNull = createBooleanBinding(() -> replayController.getRunner() == null, replayController.runnerProperty());
 
@@ -141,56 +121,35 @@ public class EntitiesView {
 
         EasyBind.subscribe(replayController.entityListProperty(), navigationController::setEntityList);
 
-        // filtered entity list
-        filteredEntityList.bind(createObjectBinding(() -> {
-                var src = replayController.getEntityList();
-                if (src == null) return FXCollections.emptyObservableList();
-                var filteredList = new FilteredList<>(src);
-                filteredList.predicateProperty().bind(createObjectBinding(() -> {
-                        var filter = entityNameFilter.getText();
-                        var kept = keptEntityIndex;
-                        return e -> {
-                            if (hideEmptySlots.isSelected() && e.getDtClass() == null) {
-                                return false;
-                            }
-                            if (e.getIndex() == kept) {
-                                return true;
-                            }
-                            if (filter.isEmpty()) {
-                                return true;
-                            }
-                            if (!e.getName().toLowerCase().contains(filter.toLowerCase())) {
-                                return false;
-                            }
-                            return true;
-                        };
-                    },
-                    entityNameFilter.textProperty(), hideEmptySlots.selectedProperty()
-                ));
-                return filteredList;
+        entityFilter = createObjectBinding(() -> {
+                var filter = entityNameFilter.getText();
+                var hideEmpty = hideEmptySlots.isSelected();
+                return e -> (!hideEmpty || e.getDtClass() != null)
+                        && StringUtil.containsIgnoreCase(e.getName(), filter);
             },
-            replayController.entityListProperty()
-        ));
+            entityNameFilter.textProperty(), hideEmptySlots.selectedProperty()
+        );
+        EasyBind.subscribe(entityFilter, entitySelection::setFilter);
+        EasyBind.subscribe(replayController.entityListProperty(), entitySelection::setSource);
 
         // filtered property list
         filteredPropertyList.bind(createObjectBinding(() -> {
-                var src = entityTable.getSelectionModel().selectedItemProperty().get();
+                var src = entitySelection.selectedProperty().get();
                 if (src == null) return FXCollections.emptyObservableList();
                 var filteredList = new FilteredList<>(src);
                 filteredList.predicateProperty().bind(createObjectBinding(() -> {
                         var filter = propertyNameFilter.getText();
                         return oe ->
                             (!onlyRecentlyUpdated.isSelected() || TickHelper.isRecent(oe.getLastChangedAtTick()))
-                                && (filter.isEmpty() || oe.getName().toLowerCase().contains(filter.toLowerCase()));
+                                && oe.nameContains(filter);
                     },
                     propertyNameFilter.textProperty(), onlyRecentlyUpdated.selectedProperty(), src.recentChangesHashProperty()
                 ));
                 return filteredList;
             },
-            entityTable.getSelectionModel().selectedItemProperty()
+            entitySelection.selectedProperty()
         ));
 
-        entityTable.itemsProperty().bind(filteredEntityList);
         detailTable.itemsProperty().bind(filteredPropertyList);
 
         // entity table
@@ -211,8 +170,7 @@ public class EntitiesView {
                             setStyle("");
                         } else {
                             setText(item);
-                            var filter = entityNameFilter.getText();
-                            if (!filter.isEmpty() && !item.toLowerCase().contains(filter.toLowerCase())) {
+                            if (!StringUtil.containsIgnoreCase(item, entityNameFilter.getText())) {
                                 setStyle("-fx-font-style: italic;");
                             } else {
                                 setStyle("");
@@ -318,7 +276,7 @@ public class EntitiesView {
     }
 
     private void initializeModifierPanel() {
-        var selectedEntity = entityTable.getSelectionModel().selectedItemProperty();
+        var selectedEntity = entitySelection.selectedProperty();
         var selectedHandle = createObjectBinding(() -> {
                 var modifiers = replayController.getModifiers();
                 var entity = selectedEntity.get();

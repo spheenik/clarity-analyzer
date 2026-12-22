@@ -14,6 +14,7 @@ import javafx.scene.control.TextField;
 import skadistats.clarity.analyzer.replay.ObservableStringTables.Entry;
 import skadistats.clarity.analyzer.replay.ObservableStringTables.Table;
 import skadistats.clarity.analyzer.replay.ReplayController;
+import skadistats.clarity.analyzer.util.StringUtil;
 import skadistats.clarity.analyzer.util.HexDump;
 import skadistats.clarity.protobuf.ByteString;
 
@@ -72,8 +73,8 @@ public class StringTablesView {
                 var filtered = new FilteredList<>(src.getTables());
                 filtered.predicateProperty().bind(createObjectBinding(
                         () -> {
-                            var filter = tableNameFilter.getText().toLowerCase();
-                            return t -> filter.isEmpty() || t.getName().toLowerCase().contains(filter);
+                            var filter = tableNameFilter.getText();
+                            return t -> StringUtil.containsIgnoreCase(t.getName(), filter);
                         },
                         tableNameFilter.textProperty()
                 ));
@@ -94,8 +95,8 @@ public class StringTablesView {
                 var filtered = new FilteredList<>(table.getEntries());
                 filtered.predicateProperty().bind(createObjectBinding(
                         () -> {
-                            var filter = entryKeyFilter.getText().toLowerCase();
-                            return e -> filter.isEmpty() || e.getKey().toLowerCase().contains(filter);
+                            var filter = entryKeyFilter.getText();
+                            return e -> StringUtil.containsIgnoreCase(e.getKey(), filter);
                         },
                         entryKeyFilter.textProperty()
                 ));

@@ -66,10 +66,8 @@ public class ObservableEntityList extends ObservableListBase<ObservableEntity> {
             var idx = engineType.indexForHandle(handle);
             var serial = engineType.serialForHandle(handle);
             var entityAtIdx = get(idx);
-            if (entityAtIdx != null) {
-                if (entityAtIdx.getSerial() == serial) {
-                    return entityAtIdx;
-                }
+            if (entityAtIdx.getDtClass() != null && entityAtIdx.getSerial() == serial) {
+                return entityAtIdx;
             }
         }
         return null;
