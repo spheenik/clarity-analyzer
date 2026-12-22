@@ -266,6 +266,15 @@ public class ObservableEntity extends ObservableListBase<ObservableEntityPropert
         return name;
     }
 
+    public boolean hasPropertyNameContaining(String text) {
+        for (var i = 0; i < size(); i++) {
+            if (properties.get(i).nameContains(text)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public int getRecentChangesHash() {
         return recentChangesHash.get();
     }

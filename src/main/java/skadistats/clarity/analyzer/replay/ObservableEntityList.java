@@ -101,7 +101,10 @@ public class ObservableEntityList extends ObservableListBase<ObservableEntity> {
     protected void onPropertyCountChange(Entity entity) {
         var i = entity.getIndex();
         var state = entity.getState().copy();
-        uiBatch.add(() -> entities[i].performCountChanged(state));
+        uiBatch.add(() -> {
+            entities[i].performCountChanged(state);
+            nextUpdate(i);
+        });
     }
 
     @OnEntityDeleted

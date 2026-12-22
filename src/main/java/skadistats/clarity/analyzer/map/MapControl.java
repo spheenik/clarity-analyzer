@@ -76,7 +76,15 @@ public class MapControl extends Region {
 
     private void onEntityListChanged(ListChangeListener.Change<? extends ObservableEntity> change) {
         while (change.next()) {
-            if (change.wasUpdated() || change.wasPermutated() || change.wasReplaced()) {
+            if (change.wasUpdated()) {
+                for (var i = change.getFrom(); i < change.getTo(); i++) {
+                    var icon = mapEntities[i];
+                    if (icon == null || icon.getEntity() != change.getList().get(i)) {
+                        clear(i, i + 1);
+                        add(i, change.getList().subList(i, i + 1));
+                    }
+                }
+            } else if (change.wasPermutated() || change.wasReplaced()) {
                 clear(change.getFrom(), change.getTo());
                 add(change.getFrom(), change.getList().subList(change.getFrom(), change.getTo()));
             } else if (change.wasRemoved()) {

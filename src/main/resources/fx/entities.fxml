@@ -34,11 +34,13 @@
                                        <RowConstraints minHeight="10.0" prefHeight="30.0" vgrow="NEVER" />
                                    </rowConstraints>
                                    <children>
-                                       <CheckBox fx:id="hideEmptySlots" mnemonicParsing="false" selected="true" text="hide empty slots" GridPane.columnIndex="1">
+                                       <HBox alignment="CENTER_LEFT" spacing="12.0" GridPane.columnIndex="1">
                                            <GridPane.margin>
                                                <Insets left="4.0" />
                                            </GridPane.margin>
-                                       </CheckBox>
+                                           <CheckBox fx:id="hideEmptySlots" mnemonicParsing="false" selected="true" text="hide empty slots" />
+                                           <CheckBox fx:id="onlyPropertyHits" mnemonicParsing="false" text="only property hits" />
+                                       </HBox>
                                        <HBox GridPane.columnIndex="2">
                                            <GridPane.margin>
                                                <Insets top="4.0" right="4"/>

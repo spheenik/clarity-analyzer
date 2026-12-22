@@ -39,6 +39,10 @@ public abstract class EntityIcon<T extends Node> {
         this.oe = oe;
     }
 
+    public ObservableEntity getEntity() {
+        return oe;
+    }
+
     public abstract T getShape();
 
     public boolean isBackground() {

@@ -8,6 +8,7 @@ import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleListProperty;
 import javafx.beans.property.SimpleObjectProperty;
+import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
@@ -49,6 +50,8 @@ import static javafx.beans.binding.Bindings.valueAt;
 
 public class EntitiesView {
 
+    private static final String PROPERTY_HIT_STYLE = "-fx-control-inner-background: #cfe8ff;";
+
     @FXML
     public Button buttonNavigateBackward;
 
@@ -66,6 +69,9 @@ public class EntitiesView {
 
     @FXML
     public CheckBox hideEmptySlots;
+
+    @FXML
+    public CheckBox onlyPropertyHits;
 
     @FXML
     public TextField propertyNameFilter;
@@ -121,13 +127,20 @@ public class EntitiesView {
 
         EasyBind.subscribe(replayController.entityListProperty(), navigationController::setEntityList);
 
+        onlyPropertyHits.disableProperty().bind(propertyNameFilter.textProperty().isEmpty());
+
+        var requiredProperty = onlyPropertyHits.selectedProperty()
+                .flatMap(selected -> selected ? propertyNameFilter.textProperty() : new SimpleStringProperty(""));
+
         entityFilter = createObjectBinding(() -> {
                 var filter = entityNameFilter.getText();
+                var property = requiredProperty.getValue();
                 var hideEmpty = hideEmptySlots.isSelected();
                 return e -> (!hideEmpty || e.getDtClass() != null)
-                        && StringUtil.containsIgnoreCase(e.getName(), filter);
+                        && StringUtil.containsIgnoreCase(e.getName(), filter)
+                        && (property.isEmpty() || e.hasPropertyNameContaining(property));
             },
-            entityNameFilter.textProperty(), hideEmptySlots.selectedProperty()
+            entityNameFilter.textProperty(), hideEmptySlots.selectedProperty(), requiredProperty
         );
         EasyBind.subscribe(entityFilter, entitySelection::setFilter);
         EasyBind.subscribe(replayController.entityListProperty(), entitySelection::setSource);
@@ -153,6 +166,20 @@ public class EntitiesView {
         detailTable.itemsProperty().bind(filteredPropertyList);
 
         // entity table
+        entityTable.setRowFactory(t -> {
+            var row = new TableRow<ObservableEntity>();
+            row.styleProperty().bind(row.itemProperty()
+                    .flatMap(e -> createStringBinding(
+                            () -> {
+                                var filter = propertyNameFilter.getText();
+                                return !filter.isEmpty() && e.hasPropertyNameContaining(filter) ? PROPERTY_HIT_STYLE : "";
+                            },
+                            propertyNameFilter.textProperty(), e
+                    ))
+                    .orElse("")
+            );
+            return row;
+        });
         createTableCell(entityTable, "#", String.class, col ->
                 col.setCellValueFactory(f -> f.getValue().indexProperty().asString())
         );
